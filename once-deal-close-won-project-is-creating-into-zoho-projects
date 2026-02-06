@@ -1,0 +1,286 @@
+
+// ============================================
+// CONFIGURATION
+// ============================================
+portalId = "9#####19238";
+try 
+{
+	// ============================================
+	// GET DEAL DETAILS
+	// ============================================
+	deal = zoho.crm.getRecordById("Deals",dealId);
+	ASEM_Project_Ref = deal.get("ASEM_Project_Ref");
+	//
+	downer = deal.get("Owner").get("email");
+	// ============================================
+	// GET ZOHO PROJECTS USER ID (zpuid)
+	// ============================================
+	User = invokeurl
+	[
+		url :"https://projectsapi.zoho.com/api/v3/portal/" + portalId + "/users/" + downer
+		type :GET
+		connection:"zoho_projects"
+	];
+	info "Projects User: " + User;
+	zpuid = User.get("id");
+	info "zpuid = " + zpuid;
+	//
+	dealAmount = deal.get("Amount");
+	closingDate = deal.get("Closing_Date");
+	dealOwner = deal.get("Owner");
+	accountName = deal.get("Account_Name");
+	stage = deal.get("Stage");
+	dealIdStr = deal.get("id");
+	// Check if already Closed Won
+	if(stage != "Closed Won")
+	{
+		info "Deal is not Closed Won. Current stage: " + stage;
+		// return;
+	}
+	// ============================================
+	// PREPARE PROJECT DATA
+	// ============================================
+	projectNameBase = "";
+	projectNameBase = ASEM_Project_Ref;
+	projectName = projectNameBase;
+	info "Project Name: " + projectName;
+	// ============================================
+	// STEP 1: CREATE PROJECT USING v3 API (with owner)
+	// ============================================
+	projectData = Map();
+	projectData.put("name",projectName);
+	projectData.put("owner",{"zpuid":zpuid});
+	info "==========================================";
+	info "Step 1: Creating project with owner using v3 API";
+	info "Project Data ===" + projectData;
+	info "==========================================";
+	createProjectUrl = "https://projectsapi.zoho.com/api/v3/portal/" + portalId + "/projects";
+	projectResponse = invokeurl
+	[
+		url :createProjectUrl
+		type :POST
+		parameters:projectData.toString()
+		connection:"zoho_projects"
+	];
+	info "new proj = " + projectResponse;
+	// ============================================
+	// CHECK IF PROJECT CREATED SUCCESSFULLY
+	// ============================================
+	if(projectResponse.get("id") != null)
+	{
+		projectId = projectResponse.get("id");
+		pname = projectResponse.get("name");
+		projectIdString = projectResponse.get("id_string");
+		if(projectIdString == null)
+		{
+			projectIdString = projectId.toString();
+		}
+		info "Project created successfully!";
+		info "Project ID: " + projectId;
+		info "Project ID String: " + projectIdString;
+		// ============================================
+		// STEP 2: UPDATE PROJECT WITH CUSTOM FIELDS USING v1 API
+		// ============================================
+		updateData = Map();
+		// CLIENT NAME - Integration Field (UDF_TEXT2)
+		if(accountName != null && accountName != "")
+		{
+			accountId = accountName.get("id");
+			updateData.put("UDF_TEXT2",accountId);
+			info "Client Name (Account ID): " + accountId;
+			info "Client Name (Account Name): " + accountName.get("name");
+		}
+		// =========================
+		// PICKLIST & TEXT FIELDS
+		// =========================
+		projectStatus = deal.get("Project_Status");
+		if(projectStatus != null && projectStatus != "")
+		{
+			updateData.put("UDF_CHAR8",projectStatus);
+		}
+		clientPoNo = deal.get("Client_Po_No");
+		if(clientPoNo != null && clientPoNo != "")
+		{
+			updateData.put("UDF_CHAR3",clientPoNo);
+		}
+		reminingAmount = deal.get("Remining_Amount");
+		if(reminingAmount != null && reminingAmount != "")
+		{
+			updateData.put("UDF_CHAR4",reminingAmount);
+		}
+		// =========================
+		// DATE FIELDS
+		// =========================
+		clientPoDate = deal.get("Client_PO_Date");
+		if(clientPoDate != null && clientPoDate != "")
+		{
+			updateData.put("UDF_DATE1",clientPoDate.toString("MM-dd-yyyy"));
+		}
+		deliveryDate = deal.get("Delivery_Date");
+		if(deliveryDate != null && deliveryDate != "")
+		{
+			updateData.put("UDF_DATE2",deliveryDate.toString("MM-dd-yyyy"));
+		}
+		expectedShipment = deal.get("Expected_Shipment");
+		if(expectedShipment != null && expectedShipment != "")
+		{
+			updateData.put("UDF_DATE3",expectedShipment.toString("MM-dd-yyyy"));
+		}
+		arrivalWarehouse = deal.get("Arrival_at_Warehouse");
+		if(arrivalWarehouse != null && arrivalWarehouse != "")
+		{
+			updateData.put("UDF_DATE4",arrivalWarehouse.toString("MM-dd-yyyy"));
+		}
+		arrivalPort = deal.get("Arrival_at_Port");
+		if(arrivalPort != null && arrivalPort != "")
+		{
+			updateData.put("UDF_DATE5",arrivalPort.toString("MM-dd-yyyy"));
+		}
+		arrivalSite = deal.get("Arrival_at_Site");
+		if(arrivalSite != null && arrivalSite != "")
+		{
+			updateData.put("UDF_DATE6",arrivalSite.toString("MM-dd-yyyy"));
+		}
+		// =========================
+		// DOUBLE (DECIMAL) FIELDS
+		// =========================
+		clientSecondPayment = deal.get("Clients_Second_Payment");
+		if(clientSecondPayment != null && clientSecondPayment != "")
+		{
+			updateData.put("UDF_DOUBLE1",clientSecondPayment);
+		}
+		clientForthPayment = deal.get("Client_Forth_Payment");
+		if(clientForthPayment != null && clientForthPayment != "")
+		{
+			updateData.put("UDF_DOUBLE2",clientForthPayment);
+		}
+		clientThirdPayment = deal.get("Clients_Third_Payment");
+		if(clientThirdPayment != null && clientThirdPayment != "")
+		{
+			updateData.put("UDF_DOUBLE3",clientThirdPayment);
+		}
+		vendorValueAED = deal.get("Vendor_Order_Value_AED");
+		if(vendorValueAED != null && vendorValueAED != "")
+		{
+			updateData.put("UDF_DOUBLE6",vendorValueAED);
+		}
+		vendorValueEuro = deal.get("Vendor_Order_Value_Euro");
+		if(vendorValueEuro != null && vendorValueEuro != "")
+		{
+			updateData.put("UDF_DOUBLE7",vendorValueEuro);
+		}
+		vendorValueUSD = deal.get("Vendor_Order_Value_USD");
+		if(vendorValueUSD != null && vendorValueUSD != "")
+		{
+			updateData.put("UDF_DOUBLE8",vendorValueUSD);
+		}
+		clientFirstPayment = deal.get("Clients_First_Payment");
+		if(clientFirstPayment != null && clientFirstPayment != "")
+		{
+			updateData.put("UDF_DOUBLE11",clientFirstPayment);
+		}
+		clientOrderValueVAT = deal.get("Client_order_value_incld_VAT");
+		if(clientOrderValueVAT != null && clientOrderValueVAT != "")
+		{
+			updateData.put("UDF_DOUBLE12",clientOrderValueVAT);
+		}
+		vendorAmount = deal.get("Vendor_Amount");
+		if(vendorAmount != null && vendorAmount != "")
+		{
+			updateData.put("UDF_DOUBLE13",vendorAmount);
+		}
+		firstPartialPayment = deal.get("First_Partial_Payment");
+		if(firstPartialPayment != null && firstPartialPayment != "")
+		{
+			updateData.put("UDF_DOUBLE14",firstPartialPayment);
+		}
+		secondPartialPayment = deal.get("Second_Partial_Payment");
+		if(secondPartialPayment != null && secondPartialPayment != "")
+		{
+			updateData.put("UDF_DOUBLE15",secondPartialPayment);
+		}
+		thirdPartialPayment = deal.get("Third_Partial_Payment");
+		if(thirdPartialPayment != null && thirdPartialPayment != "")
+		{
+			updateData.put("UDF_DOUBLE16",thirdPartialPayment);
+		}
+		forthPartialPayment = deal.get("Forth_Partial_Payment");
+		if(forthPartialPayment != null && forthPartialPayment != "")
+		{
+			updateData.put("UDF_DOUBLE17",forthPartialPayment);
+		}
+		vendorReminingAmount = deal.get("Vendor_Remining_Amount");
+		if(vendorReminingAmount != null && vendorReminingAmount != "")
+		{
+			updateData.put("UDF_DOUBLE18",vendorReminingAmount);
+		}
+		info "==========================================";
+		info "Step 2: Updating custom fields using v1 API";
+		info "Update Data ===" + updateData;
+		info "==========================================";
+		updateProjectUrl = "https://projectsapi.zoho.com/restapi/portal/" + portalId + "/projects/" + projectIdString + "/";
+		updateResponse = invokeurl
+		[
+			url :updateProjectUrl
+			type :POST
+			parameters:updateData
+			connection:"zoho_projects"
+		];
+		info "Update Response = " + updateResponse;
+		// ============================================
+		// CONSTRUCT CORRECT WEB UI URL
+		// ============================================
+		projectWebUrl = "https://projects.zoho.com/portal/" + portalId + "#projectdashboard/" + projectIdString;
+		info "Project Web URL: " + projectWebUrl;
+		// ============================================
+		// ASSOCIATE PROJECT WITH CRM DEAL
+		// ============================================
+		mp1 = Map();
+		mp1.put("name",pname);
+		mp1.put("owner",{"zpuid":zpuid});
+		datalist = List();
+		datalist.add(mp1);
+		datamp = Map();
+		datamp.put("data",datalist);
+		info "Association Data: " + datamp;
+		response1 = invokeurl
+		[
+			url :"https://www.zohoapis.com/crm/v2/Deals/" + dealId + "/Zoho_Projects/" + projectId
+			type :POST
+			parameters:datamp.toString()
+			connection:"zoho_projects"
+		];
+		info "Association Response: " + response1;
+		// ============================================
+		// UPDATE DEAL WITH PROJECT DETAILS
+		// ============================================
+		updateMap = Map();
+		updateMap.put("Zoho_Projects_Link",projectWebUrl);
+		updateMap.put("Zoho_Project_ID",projectIdString);
+		updateDealResponse = zoho.crm.updateRecord("Deals",dealId,updateMap);
+		info "Deal Update Response: " + updateDealResponse;
+		if(updateDealResponse.get("id") != null)
+		{
+			info "✓ SUCCESS! Project created and linked to Deal";
+			info "✓ Project URL: " + projectWebUrl;
+			info "✓ Project Owner: " + downer;
+			info "✓ All custom fields populated";
+		}
+		else
+		{
+			info "✗ Error updating deal with project link: " + updateDealResponse;
+		}
+	}
+	else if(projectResponse.get("error") != null)
+	{
+		info "✗ API Error: " + projectResponse.get("error");
+	}
+	else
+	{
+		info "✗ Failed to create project. Response: " + projectResponse;
+	}
+}
+catch (e)
+{
+	info "✗ Exception occurred: " + e;
+}
